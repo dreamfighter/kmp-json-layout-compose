@@ -6,14 +6,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.interop.UIKitView
+import kotlinx.cinterop.ExperimentalForeignApi
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVURLAsset
+import platform.AVFoundation.pause
 import platform.AVFoundation.play
+import platform.AVFoundation.replaceCurrentItemWithPlayerItem
 import platform.AVKit.AVPlayerViewController
 import platform.Foundation.NSDictionary
 import platform.Foundation.NSURL
 
+@OptIn(ExperimentalForeignApi::class)
 @Composable
 actual fun AudioPlayer(
     modifier: Modifier,
@@ -33,7 +37,7 @@ actual fun AudioPlayer(
             mapOf("AVURLAssetHTTPHeaderFieldsKey" to (headers as NSDictionary))
         } else null
 
-        val asset = AVURLAsset.URLAssetWithURL(nsUrl, assetOptions as? NSDictionary)
+        val asset = AVURLAsset.URLAssetWithURL(nsUrl, assetOptions as Map<Any?, *>?)
         val item = AVPlayerItem(asset)
 
         player.replaceCurrentItemWithPlayerItem(item)

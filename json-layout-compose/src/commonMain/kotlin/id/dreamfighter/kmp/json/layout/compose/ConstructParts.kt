@@ -381,7 +381,7 @@ fun ConstructPart(
             }
 
             if(!hidden && uris.isNotEmpty()) {
-                VideoPlayer(partModifier, uris,httpHeaders){state,track->
+                VideoPlayer(partModifier, uris, httpHeaders){state,track->
                     val map = mapOf(
                         "name" to videoPart.name,
                         "state" to state,

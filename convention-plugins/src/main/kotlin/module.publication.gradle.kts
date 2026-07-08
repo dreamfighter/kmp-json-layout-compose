@@ -20,7 +20,7 @@ publishing {
                 password = localProperties["nexus.password"].toString()
             }
             // change to point to your repo, e.g. http://my.org/repo
-            url = uri("https://nexus.bandung.dev/repository/maven-bd/")
+            url = uri("https://nexus.tecqbandung.dev/repository/maven-bd/")
             //url = Url("https://nexus.bandung.dev/repository/maven-bd/")
         }
     }
