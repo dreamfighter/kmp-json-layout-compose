@@ -1,9 +1,12 @@
+import ir.mahozad.vlcsetup.VlcSetupExtension
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.time.LocalDate
 import java.io.File
+
+val isPublishing = gradle.startParameter.taskNames.any { it.contains("publish", ignoreCase = true) }
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -13,7 +16,11 @@ plugins {
     alias(libs.plugins.serializationPlugin)
     id("module.publication")
     //id("io.github.ttypic.swiftklib") version "0.6.3"
-    alias(libs.plugins.vlc.setup)
+    alias(libs.plugins.vlc.setup) apply false
+}
+
+if (!isPublishing) {
+    apply(plugin = "ir.mahozad.vlc-setup")
 }
 
 kotlin {
@@ -26,7 +33,7 @@ kotlin {
                 }
             }
         }
-        binaries.executable()
+//        binaries.executable()
     }
 
     js {
@@ -48,6 +55,11 @@ kotlin {
     iosSimulatorArm64()
     /*linuxX64()
      */
+
+    sourceSets.all {
+        languageSettings.optIn("androidx.compose.animation.ExperimentalAnimationApi")
+        languageSettings.optIn("androidx.compose.foundation.ExperimentalFoundationApi")
+    }
 
     sourceSets {
         androidMain.dependencies {
@@ -131,15 +143,21 @@ android {
     defaultConfig {
         minSdk = libs.versions.android.minSdk.get().toInt()
     }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
 }
 
-vlcSetup {
-    vlcVersion = "3.0.21"
-    shouldCompressVlcFiles = true
-    shouldIncludeAllVlcFiles = false
-    pathToCopyVlcLinuxFilesTo = rootDir.resolve("vlc-libs/linux/")
-    pathToCopyVlcMacosFilesTo = rootDir.resolve("vlc-libs/macos/")
-    pathToCopyVlcWindowsFilesTo = rootDir.resolve("vlc-libs/windows/")
+if (!isPublishing) {
+    extensions.configure<VlcSetupExtension> {
+        vlcVersion.set("3.0.21")
+        shouldCompressVlcFiles.set(true)
+        shouldIncludeAllVlcFiles.set(false)
+        pathToCopyVlcLinuxFilesTo.set(rootDir.resolve("vlc-libs/linux/"))
+        pathToCopyVlcMacosFilesTo.set(rootDir.resolve("vlc-libs/macos/"))
+        pathToCopyVlcWindowsFilesTo.set(rootDir.resolve("vlc-libs/windows/"))
+    }
 }
 
 compose.desktop {

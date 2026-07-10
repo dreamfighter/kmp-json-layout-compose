@@ -6,7 +6,7 @@ plugins {
 
 allprojects {
     group = "com.github.dreamfighter.multiplatform"
-    version = "0.0.5"
+    version = "0.0.7"
 }
 
 val localProperties = File(rootDir, "local.properties").inputStream().use {
