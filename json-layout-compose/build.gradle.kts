@@ -1,10 +1,10 @@
-import ir.mahozad.vlcsetup.VlcSetupExtension
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.time.LocalDate
 import java.io.File
+import java.net.URL
 
 val isPublishing = gradle.startParameter.taskNames.any { it.contains("publish", ignoreCase = true) }
 
@@ -16,11 +16,6 @@ plugins {
     alias(libs.plugins.serializationPlugin)
     id("module.publication")
     //id("io.github.ttypic.swiftklib") version "0.6.3"
-    alias(libs.plugins.vlc.setup) apply false
-}
-
-if (!isPublishing) {
-    apply(plugin = "ir.mahozad.vlc-setup")
 }
 
 kotlin {
@@ -149,14 +144,82 @@ android {
     }
 }
 
-if (!isPublishing) {
-    extensions.configure<VlcSetupExtension> {
-        vlcVersion.set("3.0.21")
-        shouldCompressVlcFiles.set(true)
-        shouldIncludeAllVlcFiles.set(false)
-        pathToCopyVlcLinuxFilesTo.set(rootDir.resolve("vlc-libs/linux/"))
-        pathToCopyVlcMacosFilesTo.set(rootDir.resolve("vlc-libs/macos/"))
-        pathToCopyVlcWindowsFilesTo.set(rootDir.resolve("vlc-libs/windows/"))
+// --- VLC Setup Tasks (replaces ir.mahozad.vlc-setup plugin which conflicts with KMP+AGP) ---
+val vlcVersion = "3.0.21"
+val vlcDownloadDir = layout.buildDirectory.dir("vlc-download").get().asFile
+val vlcMacosDirPath = rootDir.resolve("vlc-libs/macos/vlc").absolutePath
+val vlcLinuxDirPath = rootDir.resolve("vlc-libs/linux").absolutePath
+val vlcArch = when (System.getProperty("os.arch")) {
+    "aarch64" -> "arm64"
+    else -> "intel64"
+}
+
+val downloadVlcMacos by tasks.registering {
+    notCompatibleWithConfigurationCache("downloads external files")
+    val dmgFile = File(vlcDownloadDir, "vlc-${vlcVersion}-${vlcArch}.dmg")
+    val dmgPath = dmgFile.absolutePath
+    val downloadUrl = "https://download.videolan.org/pub/videolan/vlc/${vlcVersion}/macosx/vlc-${vlcVersion}-${vlcArch}.dmg"
+    outputs.file(dmgFile)
+    doLast {
+        val file = File(dmgPath)
+        if (!file.exists()) {
+            file.parentFile.mkdirs()
+            logger.lifecycle("Downloading VLC ${vlcVersion} for macOS (${vlcArch})...")
+            URL(downloadUrl).openStream().use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
+            logger.lifecycle("Downloaded to $dmgPath")
+        } else {
+            logger.lifecycle("VLC DMG already exists at $dmgPath")
+        }
+    }
+}
+
+val setupVlcMacos by tasks.registering {
+    dependsOn(downloadVlcMacos)
+    val dmgPath = File(vlcDownloadDir, "vlc-${vlcVersion}-${vlcArch}.dmg").absolutePath
+    val targetDir = vlcMacosDirPath
+    val mountPoint = "/tmp/vlc-${vlcVersion}-mount"
+    doLast {
+        // Mount DMG
+        val mountProc = ProcessBuilder("hdiutil", "attach", dmgPath, "-mountpoint", mountPoint)
+            .redirectErrorStream(true).start()
+        println(mountProc.inputStream.bufferedReader().readText())
+        mountProc.waitFor()
+
+        val vlcDir = File(targetDir)
+        vlcDir.mkdirs()
+
+        // Copy VLC libraries (libvlc, libvlccore, etc.)
+        File("$mountPoint/VLC.app/Contents/MacOS/lib").listFiles()?.forEach { f ->
+            f.copyTo(File(vlcDir, f.name), overwrite = true)
+        }
+
+        // Copy VLC plugins
+        val pluginsDir = File(vlcDir, "plugins")
+        pluginsDir.mkdirs()
+        File("$mountPoint/VLC.app/Contents/MacOS/plugins").listFiles()?.forEach { f ->
+            f.copyTo(File(pluginsDir, f.name), overwrite = true)
+        }
+
+        // Unmount DMG
+        val detachProc = ProcessBuilder("hdiutil", "detach", mountPoint)
+            .redirectErrorStream(true).start()
+        println(detachProc.inputStream.bufferedReader().readText())
+        detachProc.waitFor()
+
+        logger.lifecycle("VLC files extracted to $targetDir")
+    }
+}
+
+val vlcSetup by tasks.registering {
+    description = "Download and set up VLC native libraries for desktop platforms"
+    group = "vlc"
+    val osName = System.getProperty("os.name").lowercase()
+    when {
+        osName.contains("mac") -> dependsOn(setupVlcMacos)
+        osName.contains("linux") -> logger.warn("Linux VLC setup: use the original vlc-setup plugin or download manually.")
+        osName.contains("win") -> logger.warn("Windows VLC setup: download VLC manually.")
     }
 }
 
