@@ -212,14 +212,88 @@ val setupVlcMacos by tasks.registering {
     }
 }
 
+val setupVlcLinux by tasks.registering {
+    notCompatibleWithConfigurationCache("copies system VLC files")
+    val targetDir = "$vlcLinuxDirPath/vlc"
+    doLast {
+        val vlcDir = File(targetDir)
+        vlcDir.mkdirs()
+
+        // Common VLC library paths on different Linux distros
+        val libDirs = listOf(
+            "/usr/lib/x86_64-linux-gnu",   // Debian/Ubuntu (x86_64)
+            "/usr/lib/aarch64-linux-gnu",   // Debian/Ubuntu (arm64)
+            "/usr/lib64",                   // Fedora/RHEL/SUSE
+            "/usr/lib"                      // Generic fallback
+        )
+
+        // Find where libvlc is installed on the system
+        val vlcLibDir = libDirs.firstOrNull { dir ->
+            File(dir).listFiles()?.any { it.name.startsWith("libvlc") } == true
+        } ?: throw GradleException(
+            "VLC not found on system. Install it first:\n" +
+            "  Ubuntu/Debian: sudo apt install vlc\n" +
+            "  Fedora/RHEL:   sudo dnf install vlc\n" +
+            "  Arch:          sudo pacman -S vlc"
+        )
+
+        logger.lifecycle("Found VLC libraries in $vlcLibDir")
+
+        // Copy libvlc, libvlccore and their symlinks
+        File(vlcLibDir).listFiles()?.filter { f ->
+            f.name.startsWith("libvlc") || f.name.startsWith("libvlccore")
+        }?.forEach { f ->
+            f.copyTo(File(vlcDir, f.name), overwrite = true)
+            logger.lifecycle("  Copied ${f.name}")
+        }
+
+        // Copy additional dependency libraries (hardware acceleration etc.)
+        val extraLibs = listOf("libva.so", "libva.so.2", "libva-drm.so", "libva-drm.so.2",
+                                "libvdpau.so", "libvdpau.so.1", "libidn.so", "libidn.so.11")
+        extraLibs.forEach { libName ->
+            val src = File(vlcLibDir, libName)
+            if (src.exists()) {
+                src.copyTo(File(vlcDir, libName), overwrite = true)
+                logger.lifecycle("  Copied $libName")
+            }
+        }
+
+        // Copy VLC plugins
+        val pluginDirs = listOf(
+            "$vlcLibDir/vlc/plugins",
+            "/usr/lib/vlc/plugins",
+            "/usr/share/vlc/plugins"
+        )
+        val pluginsSrc = pluginDirs.firstOrNull { File(it).exists() }
+        if (pluginsSrc != null) {
+            val pluginsTarget = File(vlcDir, "plugins")
+            pluginsTarget.mkdirs()
+            File(pluginsSrc).walkTopDown().forEach { f ->
+                if (f.isFile) {
+                    val rel = f.relativeTo(File(pluginsSrc))
+                    val dest = File(pluginsTarget, rel.path)
+                    dest.parentFile.mkdirs()
+                    f.copyTo(dest, overwrite = true)
+                }
+            }
+            val pluginCount = pluginsTarget.walkTopDown().filter { it.isFile }.count()
+            logger.lifecycle("  Copied $pluginCount plugin files")
+        } else {
+            logger.warn("  VLC plugins directory not found in common paths")
+        }
+
+        logger.lifecycle("VLC files copied to ${vlcDir.absolutePath}")
+    }
+}
+
 val vlcSetup by tasks.registering {
     description = "Download and set up VLC native libraries for desktop platforms"
     group = "vlc"
     val osName = System.getProperty("os.name").lowercase()
     when {
         osName.contains("mac") -> dependsOn(setupVlcMacos)
-        osName.contains("linux") -> logger.warn("Linux VLC setup: use the original vlc-setup plugin or download manually.")
-        osName.contains("win") -> logger.warn("Windows VLC setup: download VLC manually.")
+        osName.contains("linux") -> dependsOn(setupVlcLinux)
+        osName.contains("win") -> logger.warn("Windows VLC setup: download VLC manually from https://www.videolan.org/vlc/")
     }
 }
 
